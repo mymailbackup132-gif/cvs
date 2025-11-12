@@ -1,16 +1,38 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { ResumeData } from '../types';
-import PersonalDetailsForm from './steps/PersonalDetailsForm';
-import SummaryForm from './steps/SummaryForm';
-import ExperienceForm from './steps/ExperienceForm';
-import EducationForm from './steps/EducationForm';
-import ProjectsForm from './steps/ProjectsForm';
-import CustomSectionsForm from './steps/CustomSectionsForm';
-import SkillsForm from './steps/SkillsForm';
+import EnhancedPersonalDetailsForm from './steps/EnhancedPersonalDetailsForm';
+import EnhancedSummaryForm from './steps/EnhancedSummaryForm';
+import EnhancedExperienceForm from './steps/EnhancedExperienceForm';
+import EnhancedEducationForm from './steps/EnhancedEducationForm';
+import EnhancedProjectsForm from './steps/EnhancedProjectsForm';
+import EnhancedCustomSectionsForm from './steps/EnhancedCustomSectionsForm';
+import EnhancedSkillsForm from './steps/EnhancedSkillsForm';
 import StylingForm from './steps/StylingForm';
 import ProgressBar from './ui/ProgressBar';
 import LiveResumePreview from './LiveResumePreview';
-import { useHistoryState } from '../hooks/useHistoryState';
+import MobileResumePreview from './MobileResumePreview';
+import FormErrorBoundary from './FormErrorBoundary';
+import PreviewErrorBoundary from './PreviewErrorBoundary';
+import BackupManager from './BackupManager';
+import HistoryNavigator from './HistoryNavigator';
+import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
+import { useEnhancedHistoryState } from '../hooks/useEnhancedHistoryState';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import DataPersistenceService from '../services/dataPersistenceService';
+import { 
+  Container, 
+  Grid, 
+  Flex, 
+  Stack, 
+  Card, 
+  Heading, 
+  Text, 
+  Button, 
+  Surface, 
+  Divider,
+  useBreakpoint,
+  Responsive 
+} from './ui/DesignSystem';
 
 interface ResumeBuilderProps {
   initialData: ResumeData;
@@ -25,9 +47,40 @@ const ResumeBuilder: React.FC<ResumeBuilderProps> = ({ initialData, onPreview })
     undo, 
     redo, 
     canUndo, 
-    canRedo 
-  } = useHistoryState<ResumeData>(initialData);
+    canRedo,
+    undoDescription,
+    redoDescription,
+    createManualBackup,
+    metadata,
+    jumpToHistoryEntry,
+    getHistorySummary
+  } = useEnhancedHistoryState<ResumeData>(initialData, {
+    maxHistorySize: 50,
+    autoSaveEnabled: true,
+    compressionThreshold: 30,
+    enableFieldTracking: true
+  });
   const [steps, setSteps] = useState<Array<{ id: number; name: string; key: string }>>([]);
+  const [showBackupManager, setShowBackupManager] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  
+  const persistenceService = DataPersistenceService.getInstance();
+
+  // Set up keyboard shortcuts
+  const { shortcuts } = useKeyboardShortcuts({
+    onUndo: undo,
+    onRedo: redo,
+    onSave: () => {
+      if (resumeData && metadata) {
+        persistenceService.saveResumeData(resumeData, metadata);
+        setAutoSaveStatus('saved');
+        setTimeout(() => setAutoSaveStatus('idle'), 2000);
+      }
+    },
+    onBackup: createManualBackup,
+    canUndo,
+    canRedo
+  });
   
   useEffect(() => {
     const sectionMap: { [key: string]: string } = {
@@ -67,97 +120,342 @@ const ResumeBuilder: React.FC<ResumeBuilderProps> = ({ initialData, onPreview })
     }
   };
   
-  const updateData = <K extends keyof ResumeData>(key: K, value: ResumeData[K]) => {
-    setResumeData(prev => ({ ...prev, [key]: value }));
-  };
+  const updateData = useCallback(<K extends keyof ResumeData>(key: K, value: ResumeData[K]) => {
+    setAutoSaveStatus('saving');
+    setResumeData(prev => ({ ...prev, [key]: value }), `Updated ${key}`);
+    
+    // Show saved status briefly
+    setTimeout(() => {
+      setAutoSaveStatus('saved');
+      setTimeout(() => setAutoSaveStatus('idle'), 2000);
+    }, 500);
+  }, [setResumeData]);
 
-  const handleReorder = (newSectionOrder: string[]) => {
+  const handleReorder = useCallback((newSectionOrder: string[]) => {
     updateData('sectionOrder', newSectionOrder);
-  };
+  }, [updateData]);
 
-  const renderStep = () => {
+  const renderStep = useMemo(() => {
     if (!steps.length) return null;
     const currentStepKey = steps[currentStep - 1]?.key;
 
     switch (currentStepKey) {
       case 'personalDetails':
-        return <PersonalDetailsForm data={resumeData.personalDetails} updateData={(val) => updateData('personalDetails', val)} />;
+        return <EnhancedPersonalDetailsForm data={resumeData.personalDetails} updateData={(val) => updateData('personalDetails', val)} />;
       case 'summary':
-        return <SummaryForm data={resumeData} updateData={(val) => updateData('summary', val)} />;
+        return <EnhancedSummaryForm data={resumeData} updateData={(val) => updateData('summary', val)} />;
       case 'experience':
-        return <ExperienceForm data={resumeData.experience} updateData={(val) => updateData('experience', val)} />;
+        return <EnhancedExperienceForm data={resumeData.experience} updateData={(val) => updateData('experience', val)} />;
       case 'education':
-        return <EducationForm data={resumeData.education} updateData={(val) => updateData('education', val)} />;
+        return <EnhancedEducationForm data={resumeData.education} updateData={(val) => updateData('education', val)} />;
       case 'projects':
-        return <ProjectsForm data={resumeData.projects} updateData={(val) => updateData('projects', val)} />;
+        return <EnhancedProjectsForm data={resumeData.projects} updateData={(val) => updateData('projects', val)} />;
       case 'customSections':
-        return <CustomSectionsForm data={resumeData.customSections} updateData={(val) => updateData('customSections', val)} />;
+        return <EnhancedCustomSectionsForm data={resumeData.customSections} updateData={(val) => updateData('customSections', val)} />;
       case 'skills':
-        return <SkillsForm data={resumeData.skills} updateData={(val) => updateData('skills', val)} />;
+        return <EnhancedSkillsForm data={resumeData.skills} updateData={(val) => updateData('skills', val)} />;
       case 'styling':
         return <StylingForm data={resumeData.styling} updateData={(val) => updateData('styling', val)} />;
       default:
         return null;
     }
+  }, [steps, currentStep, resumeData, updateData]);
+
+  const [showPreview, setShowPreview] = useState(false);
+
+  const togglePreview = () => {
+    setShowPreview(!showPreview);
   };
 
+  // Use breakpoint hook for responsive behavior
+  const breakpoint = useBreakpoint();
+  const isMobile = breakpoint === 'sm' || breakpoint === 'md';
+  const isTablet = breakpoint === 'md';
+  const isDesktop = breakpoint === 'lg' || breakpoint === 'xl' || breakpoint === '2xl';
+
   return (
-    <div className="container mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 p-4 md:p-8">
-      {/* Left Column: Form */}
-      <div className="lg:col-span-1">
-        <ProgressBar steps={steps} currentStep={currentStep} onStepClick={setCurrentStep} onReorder={handleReorder} />
+    <Surface level={0} className="min-h-screen">
+      {/* Main Application Layout */}
+      <div className="min-h-screen flex flex-col">
         
-        <div className="mt-8 bg-white rounded-xl shadow-2xl overflow-hidden">
-          <div className="p-6 sm:p-10">
-            {renderStep()}
-          </div>
-          <div className="bg-neutral-50 px-6 sm:px-10 py-4 flex justify-between items-center">
-            <button
-              onClick={handleBack}
-              disabled={currentStep === 1}
-              className="px-6 py-2 text-sm font-semibold text-neutral-700 bg-transparent rounded-md hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Back
-            </button>
+        {/* Header Section */}
+        <Surface level={1} className="sticky top-0 z-50 border-b border-neutral-200 backdrop-blur-sm bg-white/95">
+          <Container size="full">
+            <Flex justify="between" align="center" className="py-4">
+              
+              {/* Left: Title and Status */}
+              <Flex align="center" gap="md">
+                <Heading level={1} size={isMobile ? 'lg' : isTablet ? 'xl' : '2xl'}>
+                  Resume Builder
+                </Heading>
+                
+                {/* Auto-save Status */}
+                {autoSaveStatus !== 'idle' && (
+                  <Flex align="center" gap="xs">
+                    {autoSaveStatus === 'saving' && (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-2 border-primary-600 border-t-transparent" />
+                        <Responsive hide={['sm']}>
+                          <Text size="sm" color="muted">Saving...</Text>
+                        </Responsive>
+                      </>
+                    )}
+                    {autoSaveStatus === 'saved' && (
+                      <>
+                        <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                        </svg>
+                        <Responsive hide={['sm']}>
+                          <Text size="sm" color="success">Saved</Text>
+                        </Responsive>
+                      </>
+                    )}
+                  </Flex>
+                )}
+              </Flex>
 
-            <div className="flex items-center space-x-2">
-                <button
-                    onClick={undo}
-                    disabled={!canUndo}
-                    className="p-2 text-neutral-600 rounded-full hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    aria-label="Undo change"
-                    title="Undo"
+              {/* Right: Actions */}
+              <Flex align="center" gap="sm">
+                <Responsive show={['lg', 'xl', '2xl']}>
+                  <KeyboardShortcutsHelp shortcuts={shortcuts} />
+                </Responsive>
+                
+                <Button
+                  variant="ghost"
+                  size={isMobile ? 'sm' : 'md'}
+                  onClick={() => setShowBackupManager(true)}
+                  leftIcon={
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+                    </svg>
+                  }
                 >
-                    <UndoIcon />
-                </button>
-                <button
-                    onClick={redo}
-                    disabled={!canRedo}
-                    className="p-2 text-neutral-600 rounded-full hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    aria-label="Redo change"
-                    title="Redo"
-                >
-                    <RedoIcon />
-                </button>
+                  <Responsive hide={['sm']}>Backups</Responsive>
+                </Button>
+
+                <Responsive hide={['lg', 'xl', '2xl']}>
+                  <Button
+                    variant="outline"
+                    size={isMobile ? 'sm' : 'md'}
+                    onClick={togglePreview}
+                    leftIcon={
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    }
+                  >
+                    <Responsive hide={['sm']}>Preview</Responsive>
+                  </Button>
+                </Responsive>
+              </Flex>
+            </Flex>
+          </Container>
+
+          {/* Progress Bar */}
+          <Surface level={2} className="border-t border-neutral-100">
+            <Container size="full" className="py-4">
+              <ProgressBar 
+                steps={steps} 
+                currentStep={currentStep} 
+                onStepClick={setCurrentStep} 
+                onReorder={handleReorder}
+              />
+            </Container>
+          </Surface>
+        </Surface>
+
+        {/* Main Content Area */}
+        <div className="flex-1 flex">
+          
+          {/* Form Section */}
+          <div className="flex-1 flex flex-col">
+            
+            {/* Mobile Preview Overlay */}
+            {!isDesktop && showPreview && (
+              <div className="fixed inset-0 z-40 bg-white">
+                <PreviewErrorBoundary previewType="mobile">
+                  <MobileResumePreview 
+                    resumeData={resumeData} 
+                    onClose={() => setShowPreview(false)}
+                  />
+                </PreviewErrorBoundary>
+              </div>
+            )}
+
+            {/* Form Content */}
+            {(!showPreview || isDesktop) && (
+              <div className="flex-1 pb-20 lg:pb-0">
+                <Container size={isDesktop ? 'lg' : 'full'} className="py-6 lg:py-8">
+                  <Card 
+                    variant={isDesktop ? 'elevated' : 'ghost'} 
+                    padding={isMobile ? 'sm' : isTablet ? 'md' : 'lg'}
+                    radius={isDesktop ? '2xl' : 'none'}
+                    className="min-h-[60vh]"
+                  >
+                    <FormErrorBoundary formName={steps[currentStep - 1]?.key || 'unknown'}>
+                      {renderStep}
+                    </FormErrorBoundary>
+                  </Card>
+                </Container>
+              </div>
+            )}
+
+            {/* Desktop Navigation Footer */}
+            <Responsive show={['lg', 'xl', '2xl']}>
+              <Surface level={1} className="border-t border-neutral-200">
+                <Container size="lg">
+                  <Flex justify="between" align="center" className="py-6">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={handleBack}
+                      disabled={currentStep === 1}
+                      leftIcon={
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                        </svg>
+                      }
+                    >
+                      Back
+                    </Button>
+
+                    <Flex align="center" gap="sm">
+                      <HistoryNavigator
+                        history={getHistorySummary()}
+                        onJumpTo={jumpToHistoryEntry}
+                        canUndo={canUndo}
+                        canRedo={canRedo}
+                        onUndo={undo}
+                        onRedo={redo}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={createManualBackup}
+                        leftIcon={
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3-3m0 0l-3 3m3-3v12" />
+                          </svg>
+                        }
+                      />
+                    </Flex>
+
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={handleNext}
+                      rightIcon={
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      }
+                    >
+                      {currentStep === steps.length ? 'Preview & Analyze' : 'Next Step'}
+                    </Button>
+                  </Flex>
+                </Container>
+              </Surface>
+            </Responsive>
+          </div>
+
+          {/* Preview Section - Desktop Only */}
+          <Responsive show={['lg', 'xl', '2xl']}>
+            <div className="w-96 xl:w-[28rem] 2xl:w-[32rem] border-l border-neutral-200 bg-white flex flex-col">
+              <div className="sticky top-0 h-screen flex flex-col">
+                
+                {/* Preview Header */}
+                <Surface level={1} className="border-b border-neutral-200 p-6">
+                  <Stack spacing="xs">
+                    <Heading level={3} size="lg">Live Preview</Heading>
+                    <Text size="sm" color="muted">See your changes in real-time</Text>
+                  </Stack>
+                </Surface>
+
+                {/* Preview Content */}
+                <div className="flex-1 overflow-auto">
+                  <PreviewErrorBoundary previewType="live">
+                    <LiveResumePreview resumeData={resumeData} />
+                  </PreviewErrorBoundary>
+                </div>
+              </div>
             </div>
-
-            <button
-              onClick={handleNext}
-              className="px-6 py-2 text-sm font-semibold text-white bg-primary-500 rounded-md hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all"
-            >
-              {currentStep === steps.length ? 'Preview & Analyze' : 'Next Step'}
-            </button>
-          </div>
+          </Responsive>
         </div>
-      </div>
 
-      {/* Right Column: Live Preview */}
-      <div className="lg:col-span-1 hidden lg:block">
-         <div className="sticky top-8">
-            <LiveResumePreview resumeData={resumeData} />
-         </div>
+        {/* Mobile Navigation - Fixed at bottom */}
+        <Responsive hide={['lg', 'xl', '2xl']}>
+          <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-sm border-t border-neutral-200 safe-area-pb">
+            <Container size="full" className="py-4">
+              <Flex justify="between" align="center" gap="md">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  onClick={handleBack}
+                  disabled={currentStep === 1}
+                  leftIcon={
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                  }
+                >
+                  Back
+                </Button>
+
+                <div className="flex-shrink-0">
+                  <HistoryNavigator
+                    history={getHistorySummary()}
+                    onJumpTo={jumpToHistoryEntry}
+                    canUndo={canUndo}
+                    canRedo={canRedo}
+                    onUndo={undo}
+                    onRedo={redo}
+                  />
+                </div>
+
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  onClick={handleNext}
+                  rightIcon={
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  }
+                >
+                  {currentStep === steps.length ? 'Preview & Analyze' : 'Next Step'}
+                </Button>
+              </Flex>
+            </Container>
+          </div>
+        </Responsive>
       </div>
-    </div>
+      
+      {/* Backup Manager Modal */}
+      {showBackupManager && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div 
+            className="fixed inset-0 bg-black/25 backdrop-blur-sm" 
+            onClick={() => setShowBackupManager(false)} 
+          />
+          <Card 
+            variant="elevated" 
+            padding="none" 
+            radius="2xl" 
+            className="relative max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl"
+          >
+            <BackupManager
+              onRestore={(backupId) => {
+                window.location.reload();
+              }}
+              onClose={() => setShowBackupManager(false)}
+            />
+          </Card>
+        </div>
+      )}
+    </Surface>
   );
 };
 

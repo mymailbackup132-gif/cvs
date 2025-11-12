@@ -1,19 +1,20 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import type { ResumeData } from '../types';
 
 interface LiveResumePreviewProps {
     resumeData: ResumeData;
 }
 
-const LiveResumePreview: React.FC<LiveResumePreviewProps> = ({ resumeData }) => {
+const LiveResumePreview: React.FC<LiveResumePreviewProps> = memo(({ resumeData }) => {
     const { personalDetails, summary, education, experience, projects, customSections, skills, styling, sectionOrder } = resumeData;
-    const bodyStyle: React.CSSProperties = { 
+    
+    const bodyStyle: React.CSSProperties = useMemo(() => ({ 
         fontFamily: styling.font.family, 
         fontSize: `${styling.font.size}pt`, 
         color: styling.font.color,
         fontWeight: styling.font.weight,
         lineHeight: styling.lineHeight,
-    };
+    }), [styling.font, styling.lineHeight]);
 
     const sections: { [key: string]: React.ReactNode } = {
         experience: experience.length > 0 && experience.some(e => e.role) && (
@@ -105,45 +106,69 @@ const LiveResumePreview: React.FC<LiveResumePreviewProps> = ({ resumeData }) => 
     };
 
     return (
-        <div className="bg-white shadow-2xl rounded-lg p-4 sm:p-6 md:p-8 lg:aspect-[210/297] w-full overflow-y-auto" style={bodyStyle}>
-            <div className="text-center border-b pb-4 mb-4 border-neutral-300">
+        <div className="bg-white shadow-2xl rounded-lg p-3 sm:p-4 md:p-6 lg:p-8 lg:aspect-[210/297] w-full overflow-y-auto" style={bodyStyle}>
+            <div className="text-center border-b pb-3 sm:pb-4 mb-3 sm:mb-4 border-neutral-300">
                 <h1 
-                    className="text-neutral-900 break-words"
+                    className="text-neutral-900 break-words text-lg sm:text-xl md:text-2xl"
                     style={{
                         fontFamily: styling.heading.family,
-                        fontSize: `${styling.heading.size}pt`,
+                        fontSize: `${Math.max(16, styling.heading.size * 0.8)}pt`,
                         color: styling.heading.color,
                         fontWeight: styling.heading.weight,
                     }}
                 >
                     {personalDetails.name}
                 </h1>
-                <div className="text-xs sm:text-sm mt-2 break-words flex flex-wrap justify-center items-center gap-x-2 gap-y-1">
-                    {personalDetails.location && <span>{personalDetails.location}</span>}
-                    {personalDetails.email && <span className="hidden sm:inline">|</span>}
-                    {personalDetails.email && <span>{personalDetails.email}</span>}
-                    {personalDetails.phone && <span className="hidden sm:inline">|</span>}
-                    {personalDetails.phone && <span>{personalDetails.phone}</span>}
-                    {personalDetails.website && <span className="hidden sm:inline">|</span>}
-                    {personalDetails.website && <span>{personalDetails.website}</span>}
-                    {personalDetails.linkedin && <span className="hidden sm:inline">|</span>}
-                    {personalDetails.linkedin && <span>{personalDetails.linkedin}</span>}
-                    {personalDetails.github && <span className="hidden sm:inline">|</span>}
-                    {personalDetails.github && <span>{personalDetails.github}</span>}
+                <div className="text-xs sm:text-sm mt-2 break-words">
+                    {/* Mobile: Stack contact info vertically */}
+                    <div className="flex flex-col sm:hidden space-y-1">
+                        {personalDetails.location && <span>{personalDetails.location}</span>}
+                        {personalDetails.email && <span>{personalDetails.email}</span>}
+                        {personalDetails.phone && <span>{personalDetails.phone}</span>}
+                        {personalDetails.website && <span>{personalDetails.website}</span>}
+                        {personalDetails.linkedin && <span>{personalDetails.linkedin}</span>}
+                        {personalDetails.github && <span>{personalDetails.github}</span>}
+                    </div>
+                    
+                    {/* Desktop: Horizontal layout with separators */}
+                    <div className="hidden sm:flex flex-wrap justify-center items-center gap-x-2 gap-y-1">
+                        {personalDetails.location && <span>{personalDetails.location}</span>}
+                        {personalDetails.email && <span>|</span>}
+                        {personalDetails.email && <span>{personalDetails.email}</span>}
+                        {personalDetails.phone && <span>|</span>}
+                        {personalDetails.phone && <span>{personalDetails.phone}</span>}
+                        {personalDetails.website && <span>|</span>}
+                        {personalDetails.website && <span>{personalDetails.website}</span>}
+                        {personalDetails.linkedin && <span>|</span>}
+                        {personalDetails.linkedin && <span>{personalDetails.linkedin}</span>}
+                        {personalDetails.github && <span>|</span>}
+                        {personalDetails.github && <span>{personalDetails.github}</span>}
+                    </div>
                 </div>
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-4 sm:space-y-6">
                 {summary && (
                     <section>
-                        <h2 className="border-b-2 pb-1 mb-2" style={{ fontFamily: styling.sectionTitle.family, fontSize: `${styling.sectionTitle.size}pt`, color: styling.sectionTitle.color, borderColor: styling.sectionTitle.color, fontWeight: styling.sectionTitle.weight }}>Summary</h2>
-                        <p className="whitespace-pre-wrap">{summary}</p>
+                        <h2 
+                            className="border-b-2 pb-1 mb-2 text-base sm:text-lg" 
+                            style={{ 
+                                fontFamily: styling.sectionTitle.family, 
+                                fontSize: `${Math.max(14, styling.sectionTitle.size * 0.9)}pt`, 
+                                color: styling.sectionTitle.color, 
+                                borderColor: styling.sectionTitle.color, 
+                                fontWeight: styling.sectionTitle.weight 
+                            }}
+                        >
+                            Summary
+                        </h2>
+                        <p className="whitespace-pre-wrap text-sm sm:text-base leading-relaxed">{summary}</p>
                     </section>
                 )}
                 {sectionOrder.map(key => sections[key] || null)}
             </div>
         </div>
     );
-};
+});
 
 export default LiveResumePreview;

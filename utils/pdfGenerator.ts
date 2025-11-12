@@ -1,4 +1,5 @@
 import type { ResumeData, FontStyle } from '../types';
+import { generateEnhancedPdfBlob } from './enhancedPdfGenerator';
 
 declare global {
   interface Window {
@@ -332,3 +333,9 @@ export const generatePdfBlob = (data: ResumeData): Blob => {
 
   return doc.output('blob');
 };
+
+// Export enhanced PDF generation as the default
+export { generateEnhancedPdfBlob };
+
+// Enhanced PDF generation with advanced formatting (default export)
+export const generateAdvancedPdfBlob = generateEnhancedPdfBlob;

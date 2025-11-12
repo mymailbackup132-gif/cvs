@@ -3,8 +3,8 @@ import type { ResumeData, AIFeedback } from '../types';
 import { analyzeResumeForATS } from '../services/geminiService';
 import { generateLatexString } from '../utils/latexGenerator';
 import { generateDocxBlob } from '../utils/docxGenerator';
-import { generatePdfBlob } from '../utils/pdfGenerator';
-import LiveResumePreview from './LiveResumePreview';
+import { generateEnhancedPdfBlob } from '../utils/pdfGenerator';
+import EnhancedPreviewContainer from './EnhancedPreviewContainer';
 
 interface PreviewProps {
   resumeData: ResumeData;
@@ -102,7 +102,7 @@ const Preview: React.FC<PreviewProps> = ({ resumeData, onEdit, onStartOver }) =>
     setIsCompiling(true);
     setCompilationError(null);
     try {
-        const pdfBlob = generatePdfBlob(resumeData);
+        const pdfBlob = generateEnhancedPdfBlob(resumeData);
         const link = document.createElement('a');
         link.href = URL.createObjectURL(pdfBlob);
         link.download = `${resumeData.personalDetails.name.replace(/\s/g, '_')}_Resume.pdf`;
@@ -210,7 +210,11 @@ const Preview: React.FC<PreviewProps> = ({ resumeData, onEdit, onStartOver }) =>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2">
-                <LiveResumePreview resumeData={resumeData} />
+                <EnhancedPreviewContainer 
+                    resumeData={resumeData}
+                    className="h-[800px] border border-gray-200 rounded-lg bg-white"
+                    showControls={true}
+                />
             </div>
             <div className="lg:col-span-1">
                 <AIFeedbackDisplay feedback={aiFeedback} isLoading={isLoading} />

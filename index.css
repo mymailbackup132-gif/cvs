@@ -1,3 +1,11 @@
+/* Import template styles - must be at the top */
+@import './styles/template.css';
+
+/* Tailwind CSS directives */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* Custom CSS for CVScriptly-AI */
 /* Additional styles beyond Tailwind can be added here */
 
